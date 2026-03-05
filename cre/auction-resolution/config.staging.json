@@ -1,0 +1,27 @@
+{
+  "auctionId": "0x30609d336cba60ef90bc575c7b82a7c95c9c78f9be0ce0166ebf05bab45ab08d",
+  "minBid": "800",
+  "sanctionsApiUrl": "https://echo.free.beeceptor.com",
+  "bids": [
+    {
+      "bidderAddress": "0x1111111111111111111111111111111111111111",
+      "bidAmount": "1000",
+      "nonce": "0xe0cb45e3c8516f8fbbacc6bbd735a6950cefd3132f36dd199e463364ea74070b"
+    },
+    {
+      "bidderAddress": "0x2222222222222222222222222222222222222222",
+      "bidAmount": "1500",
+      "nonce": "0x512f2832b99667ba36b1412f246742a6d2f365fee1baceedbabcb1a67584ab6d"
+    },
+    {
+      "bidderAddress": "0x3333333333333333333333333333333333333333",
+      "bidAmount": "500",
+      "nonce": "0xf57a4eadd5a36c4c6e48aac0c44e2387ae5043e3939e3a34d3e18d6c40477c5d"
+    }
+  ],
+  "onchainCommitments": {
+    "0x1111111111111111111111111111111111111111": "0x34939643a09a0fc97b10e2e3ec1e3e22ff32e8676c39bb43c2afe19c07504f3c",
+    "0x2222222222222222222222222222222222222222": "0xf41f79acf555aa321a0738ea9291a69d88f882b2158ceca697d11c2bb9955b4d",
+    "0x3333333333333333333333333333333333333333": "0xc418ba81f8e075fa8e29f8dff7a895068e7a7c8d6fccec962bb384a5e2cf5b4c"
+  }
+}
