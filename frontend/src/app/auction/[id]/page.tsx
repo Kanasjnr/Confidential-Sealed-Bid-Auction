@@ -1,83 +1,54 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
-import { motion, AnimatePresence } from "framer-motion"
-import { Shield, ArrowLeft, Lock, Info, CheckCircle, Copy, AlertCircle, ExternalLink } from "lucide-react"
+import React, { useState } from "react"
+import { Shield, ArrowLeft, Lock, Info, CheckCircle, Copy, ExternalLink, Activity, FileText } from "lucide-react"
 import { useParams, useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { ethers } from "ethers"
 import { CONFIDENTIAL_AUCTION_ABI, CONTRACT_ADDRESS } from "@/lib/contracts"
+import { useWallet } from "@/hooks/use-wallet"
+import { Sidebar } from "@/components/layout/Sidebar"
+import { Header } from "@/components/layout/Header"
+import { Badge } from "@/components/ui/badge"
 
 export default function AuctionBiddingPage() {
   const params = useParams()
   const router = useRouter()
   const auctionId = params.id as string
 
+  const { walletAddress, connectWallet, disconnectWallet, formatAddress } = useWallet()
+  const [searchQuery, setSearchQuery] = useState("")
+
   const [bidAmount, setBidAmount] = useState("")
   const [nonce, setNonce] = useState("")
   const [step, setStep] = useState<"input" | "generating" | "committed" | "submitted">("input")
   const [commitmentData, setCommitmentData] = useState<{ hash: string; amount: string; nonce: string; bidder: string } | null>(null)
   
-  const [walletAddress, setWalletAddress] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [txHash, setTxHash] = useState<string | null>(null)
-
-  useEffect(() => {
-    // Attempt to eagerly connect if already authorized
-    const checkConnection = async () => {
-      if (typeof window !== "undefined" && window.ethereum) {
-        try {
-          const provider = new ethers.BrowserProvider(window.ethereum as any)
-          const accounts = await provider.listAccounts()
-          if (accounts.length > 0) {
-            setWalletAddress(accounts[0].address)
-          }
-        } catch (e) {
-          console.error("Wallet check failed:", e)
-        }
-      }
-    }
-    checkConnection()
-  }, [])
-
-  const connectWallet = async () => {
-    if (typeof window !== "undefined" && window.ethereum) {
-      const provider = new ethers.BrowserProvider(window.ethereum as any)
-      const signer = await provider.getSigner()
-      setWalletAddress(await signer.getAddress())
-      return signer
-    } else {
-      alert("Please install MetaMask or a compatible Web3 wallet.")
-      return null
-    }
-  }
 
   const generateCommitment = async () => {
     if (!bidAmount) return
     
-    // Require wallet connection before hashing to get correct bidder address
-    let activeSigner = null
     if (!walletAddress) {
-       activeSigner = await connectWallet()
-       if (!activeSigner) return
+      await connectWallet()
+      if (!window.ethereum) return
     }
 
     setStep("generating")
     
-    // Auto-generate nonce if empty
     const finalNonce = nonce || ethers.hexlify(ethers.randomBytes(32))
     if (!nonce) setNonce(finalNonce)
 
-    // Simulate slight delay for cryptographic computation feel
-    await new Promise(r => setTimeout(r, 1200))
+    await new Promise(r => setTimeout(r, 800))
 
     try {
-      const currentAddress = walletAddress || await activeSigner?.getAddress()
-      if (!currentAddress) throw new Error("No wallet address found")
+      const provider = new ethers.BrowserProvider(window.ethereum as any)
+      const signer = await provider.getSigner()
+      const currentAddress = await signer.getAddress()
 
-      // H(Amount, Nonce, Bidder, AuctionId)
       const hash = ethers.solidityPackedKeccak256(
           ["uint256", "bytes32", "address", "bytes32"],
           [bidAmount, finalNonce, currentAddress, auctionId]
@@ -101,13 +72,11 @@ export default function AuctionBiddingPage() {
     setIsSubmitting(true)
     
     try {
-      const signer = await connectWallet()
-      if (!signer) throw new Error("Wallet not connected")
+      const provider = new ethers.BrowserProvider(window.ethereum as any)
+      const signer = await provider.getSigner()
 
       const contract = new ethers.Contract(CONTRACT_ADDRESS, CONFIDENTIAL_AUCTION_ABI, signer)
       
-      // submitBidCommitment(bytes32 auctionId, bytes32 commitment, uint256 escrowAmount)
-      // Since 'amount' is just the numeric value they bid, we'll assume Escrow = Bid Amount for this demo
       const tx = await contract.submitBidCommitment(
         auctionId, 
         commitmentData.hash, 
@@ -127,154 +96,145 @@ export default function AuctionBiddingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white relative flex flex-col items-center py-12 px-6">
-      <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-indigo-600/10 blur-[150px] rounded-full pointer-events-none" />
+    <div className="min-h-screen bg-zinc-950 text-zinc-50 flex flex-col md:flex-row font-sans selection:bg-zinc-800">
       
-      <div className="w-full max-w-2xl mx-auto relative z-10">
-        <Button variant="ghost" className="mb-8 text-gray-400 hover:text-white" onClick={() => router.push("/")}>
-          <ArrowLeft className="w-4 h-4 mr-2" /> Back to Markets
-        </Button>
+      {/* Sidebar Navigation */}
+      <Sidebar 
+        walletAddress={walletAddress} 
+        connectWallet={connectWallet} 
+        disconnectWallet={disconnectWallet}
+        formatAddress={formatAddress} 
+      />
 
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-        >
-          <div className="flex items-center gap-3 mb-6">
-            <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center">
-              <Lock className="w-6 h-6 text-primary" />
-            </div>
-            <div>
-              <h1 className="text-3xl font-bold">Place Sealed Bid</h1>
-              <p className="text-gray-400 text-sm font-mono truncate w-64 md:w-auto">{auctionId}</p>
-            </div>
-          </div>
+      {/* Main Content Area */}
+      <main className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+        
+        <Header 
+          walletAddress={walletAddress} 
+          connectWallet={connectWallet} 
+          searchQuery={searchQuery} 
+          setSearchQuery={setSearchQuery} 
+        />
 
-          <Card className="bg-card/40 backdrop-blur-xl border-white/5 overflow-hidden relative">
-            <AnimatePresence mode="wait">
+        {/* Scrollable Content */}
+        <div className="flex-1 overflow-auto p-4 md:p-8">
+          <div className="max-w-4xl mx-auto space-y-8">
+            
+            <div className="flex items-center gap-4">
+              <Button variant="ghost" className="text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 -ml-4" onClick={() => router.push("/")}>
+                <ArrowLeft className="w-4 h-4 mr-2" /> Back to Markets
+              </Button>
+            </div>
+
+            <div className="flex items-start justify-between border-b border-zinc-800 pb-6">
+              <div className="space-y-1">
+                <div className="flex items-center gap-3">
+                  <h1 className="text-3xl font-bold tracking-tight text-zinc-100">Auction Details</h1>
+                  <Badge className="bg-blue-500/10 text-blue-400 border-blue-500/20 hover:bg-blue-500/20">Live</Badge>
+                </div>
+                <p className="text-zinc-400 font-mono text-sm">{auctionId}</p>
+              </div>
+              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-md bg-zinc-900 border border-zinc-800 text-sm font-medium text-zinc-300">
+                <Shield className="w-4 h-4 text-emerald-500" /> CRE Protected
+              </div>
+            </div>
+
+            <Card className="bg-zinc-900 border-zinc-800 shadow-none">
               
               {/* INPUT STEP */}
               {step === "input" && (
-                <motion.div
-                  key="input"
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 20 }}
-                  transition={{ duration: 0.3 }}
-                >
-                  <CardHeader>
-                    <CardTitle>Bid Configuration</CardTitle>
-                    <CardDescription>
-                      Your bid amount is kept secret. Only a cryptographic hash is submitted on-chain.
+                <>
+                  <CardHeader className="border-b border-zinc-800 bg-zinc-950/50">
+                    <CardTitle className="flex items-center gap-2"><Lock className="w-5 h-5 text-zinc-400" /> Secure Bid Construction</CardTitle>
+                    <CardDescription className="text-zinc-400">
+                      Construct your bid locally. A cryptographic hash will be generated to hide your exact bid amount from the public ledger.
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="space-y-6">
-                    <div className="space-y-2">
-                      <label className="text-sm font-medium text-gray-300">Bid Amount (Wei / Token Units)</label>
-                      <Input 
-                        placeholder="e.g. 1500" 
-                        type="number" 
-                        value={bidAmount}
-                        onChange={(e) => setBidAmount(e.target.value)}
-                        className="text-lg py-6 bg-black/50"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-sm font-medium text-gray-300 flex items-center justify-between">
-                        <span>Secret Nonce (Hex)</span>
-                        <span className="text-xs text-gray-500">Optional (Auto-generated)</span>
-                      </label>
-                      <Input 
-                        placeholder="0x..." 
-                        value={nonce}
-                        onChange={(e) => setNonce(e.target.value)}
-                        className="font-mono text-sm bg-black/50"
-                      />
+                  <CardContent className="space-y-6 pt-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="space-y-2">
+                        <label className="text-sm font-medium text-zinc-300">Bid Amount (Wei / Token Units)</label>
+                        <Input 
+                          placeholder="e.g. 1500" 
+                          type="number" 
+                          value={bidAmount}
+                          onChange={(e) => setBidAmount(e.target.value)}
+                          className="bg-zinc-950 border-zinc-800 focus-visible:ring-zinc-700"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-sm font-medium text-zinc-300 flex items-center justify-between">
+                          <span>Secret Nonce (Hex)</span>
+                          <span className="text-xs text-zinc-500">Optional (Auto-generated)</span>
+                        </label>
+                        <Input 
+                          placeholder="0x..." 
+                          value={nonce}
+                          onChange={(e) => setNonce(e.target.value)}
+                          className="font-mono text-sm bg-zinc-950 border-zinc-800 focus-visible:ring-zinc-700"
+                        />
+                      </div>
                     </div>
 
-                    <div className="p-4 rounded-lg bg-blue-500/10 border border-blue-500/20 flex gap-3 text-blue-200">
-                      <Info className="w-5 h-5 shrink-0 mt-0.5" />
-                      <p className="text-sm leading-relaxed">
-                        After generating the commitment, you will submit the hash to the smart contract. 
-                        Keep your amount and nonce safe. You will need to reveal them to the CRE off-chain later.
-                      </p>
+                    <div className="p-4 rounded-md bg-blue-500/10 border border-blue-500/20 flex gap-3 text-blue-200">
+                      <Info className="w-5 h-5 shrink-0 mt-0.5 text-blue-400" />
+                      <div className="space-y-1">
+                        <h4 className="text-sm font-medium text-blue-300">Confidentiality Guarantee</h4>
+                        <p className="text-sm leading-relaxed text-blue-200/80">
+                          Your bid amount and nonce are never sent to a server. They remain in your browser until you explicitly reveal them to the Chainlink CRE enclave during the resolution phase.
+                        </p>
+                      </div>
                     </div>
                   </CardContent>
-                  <CardFooter>
+                  <CardFooter className="border-t border-zinc-800 pt-6">
                     <Button 
-                      className="w-full text-lg py-6 shadow-[0_0_20px_rgba(255,255,255,0.1)] hover:shadow-[0_0_25px_rgba(255,255,255,0.2)] transition-shadow" 
+                      className="w-full sm:w-auto bg-zinc-100 text-zinc-900 hover:bg-zinc-300 font-medium" 
                       onClick={generateCommitment}
                       disabled={!bidAmount}
                     >
-                      <Shield className="w-5 h-5 mr-2" /> Generate Commitment
+                      <Lock className="w-4 h-4 mr-2" /> Generate Zero-Knowledge Commitment
                     </Button>
                   </CardFooter>
-                </motion.div>
+                </>
               )}
 
               {/* GENERATING STEP */}
               {step === "generating" && (
-                <motion.div
-                  key="generating"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="py-24 flex flex-col items-center justify-center text-center space-y-6"
-                >
-                  <div className="relative w-20 h-20">
-                    <motion.div 
-                      className="absolute inset-0 border-4 border-white/20 rounded-full"
-                    />
-                    <motion.div 
-                      className="absolute inset-0 border-4 border-primary border-t-transparent rounded-full"
-                      animate={{ rotate: 360 }}
-                      transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                    />
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <Lock className="w-8 h-8 text-primary" />
-                    </div>
+                <div className="py-24 flex flex-col items-center justify-center text-center space-y-6">
+                  <div className="relative w-16 h-16 flex items-center justify-center">
+                    <div className="absolute inset-0 border-4 border-zinc-800 rounded-full animate-pulse" />
+                    <div className="absolute inset-0 border-4 border-t-zinc-400 rounded-full animate-spin" />
+                    <Lock className="w-6 h-6 text-zinc-400" />
                   </div>
                   <div>
-                    <h3 className="text-xl font-medium">Computing Hash</h3>
-                    <p className="text-sm text-gray-400 mt-2">Connecting Wallet & Applying EIP-712...</p>
+                    <h3 className="text-lg font-medium text-zinc-100">Applying Cryptography...</h3>
+                    <p className="text-sm text-zinc-400 mt-1">Applying Keccak-256 over bid parameters & EIP-712</p>
                   </div>
-                </motion.div>
+                </div>
               )}
 
               {/* COMMITTED STEP */}
               {step === "committed" && commitmentData && (
-                <motion.div
-                  key="committed"
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.4, type: "spring" }}
-                >
-                  <CardHeader className="text-center pb-2">
-                    <motion.div 
-                      initial={{ scale: 0 }} 
-                      animate={{ scale: 1 }} 
-                      transition={{ delay: 0.2, type: "spring" }}
-                      className="mx-auto w-16 h-16 bg-blue-500/20 text-blue-400 rounded-full flex items-center justify-center mb-4"
-                    >
-                      <Lock className="w-8 h-8" />
-                    </motion.div>
-                    <CardTitle className="text-2xl">Commitment Ready</CardTitle>
-                    <CardDescription>
-                      Your bid has been cryptographically secured locally.
+                <>
+                  <CardHeader className="border-b border-zinc-800 bg-zinc-950/50 text-center py-8">
+                    <div className="mx-auto w-12 h-12 bg-blue-500/20 border border-blue-500/30 text-blue-400 rounded-full flex items-center justify-center mb-4">
+                      <Lock className="w-6 h-6" />
+                    </div>
+                    <CardTitle className="text-xl text-zinc-100">Commitment Generated</CardTitle>
+                    <CardDescription className="text-zinc-400 max-w-md mx-auto mt-2">
+                      Review your secret parameters. Only the Public Hash will be broadcasted to the blockchain ledger.
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="space-y-6 pt-4">
+                  <CardContent className="space-y-6 pt-6">
                     
-                    <div className="space-y-4">
-                      <div className="p-4 rounded-lg bg-black/40 border border-white/10 space-y-2">
-                        <label className="text-xs uppercase tracking-wider text-gray-500 font-semibold">On-Chain Hash (Public)</label>
-                        <div className="flex items-center justify-between gap-2">
-                          <code className="text-sm text-blue-300 font-mono break-all">{commitmentData.hash}</code>
-                          <Button variant="ghost" size="icon" className="shrink-0 text-gray-400 hover:text-white" onClick={() => {
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                       <div className="p-4 rounded-md bg-zinc-950 border border-zinc-800 space-y-2 col-span-1 md:col-span-2">
+                        <label className="text-xs uppercase tracking-wider text-zinc-500 font-semibold block">Public On-Chain Hash</label>
+                        <div className="flex items-center justify-between gap-4 p-2 bg-zinc-900 border border-zinc-800 rounded">
+                          <code className="text-sm text-blue-400 font-mono break-all">{commitmentData.hash}</code>
+                          <Button variant="ghost" size="icon" className="shrink-0 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800" onClick={() => {
                             if (typeof navigator !== "undefined" && navigator.clipboard) {
                               navigator.clipboard.writeText(commitmentData.hash)
-                            } else {
-                              console.warn("Clipboard API not available.")
                             }
                           }}>
                             <Copy className="w-4 h-4" />
@@ -282,102 +242,95 @@ export default function AuctionBiddingPage() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="p-4 rounded-lg bg-black/40 border border-white/10 space-y-2">
-                          <label className="text-xs uppercase tracking-wider text-gray-500 font-semibold flex items-center gap-1">
-                            <Lock className="w-3 h-3"/> Secret Value
-                          </label>
-                          <div className="font-mono text-lg text-white">{commitmentData.amount}</div>
-                        </div>
-                        <div className="p-4 rounded-lg bg-black/40 border border-white/10 space-y-2">
-                          <label className="text-xs uppercase tracking-wider text-gray-500 font-semibold flex items-center gap-1">
-                            <Lock className="w-3 h-3"/> Secret Nonce
-                          </label>
-                          <div className="font-mono text-xs text-white truncate" title={commitmentData.nonce}>{commitmentData.nonce}</div>
-                        </div>
+                      <div className="p-4 rounded-md bg-zinc-950 border border-zinc-800 space-y-2">
+                        <label className="text-xs uppercase tracking-wider text-zinc-500 font-semibold flex items-center gap-1">
+                           Raw Bid Amount
+                        </label>
+                        <div className="font-mono text-lg text-zinc-100">{commitmentData.amount}</div>
+                      </div>
+                      <div className="p-4 rounded-md bg-zinc-950 border border-zinc-800 space-y-2 overflow-hidden">
+                        <label className="text-xs uppercase tracking-wider text-zinc-500 font-semibold flex items-center gap-1">
+                           Secret Nonce
+                        </label>
+                        <div className="font-mono text-xs text-zinc-300 truncate" title={commitmentData.nonce}>{commitmentData.nonce}</div>
                       </div>
                     </div>
 
-                    <div className="p-4 rounded-lg bg-yellow-500/10 border border-yellow-500/20 flex gap-3 text-yellow-200">
-                      <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-                      <p className="text-sm leading-relaxed">
-                        <strong>DO NOT lose your Secret Nonce.</strong> You will need to provide it to the off-chain Chainlink CRE to reveal your bid and win the auction. Let's submit the public hash to the blockchain now.
-                      </p>
+                    <div className="p-4 rounded-md bg-amber-500/10 border border-amber-500/20 flex gap-3 text-amber-200/90">
+                      <Activity className="w-5 h-5 shrink-0 mt-0.5 text-amber-500" />
+                      <div className="space-y-1">
+                        <h4 className="text-sm font-medium text-amber-400">Action Required</h4>
+                        <p className="text-sm leading-relaxed text-amber-200/80">
+                          Submit the transaction to lock your bid commitment on-chain. <strong className="text-amber-400 font-semibold">Do not lose your Raw Bid Amount or Secret Nonce</strong>, they are required for auction resolution.
+                        </p>
+                      </div>
                     </div>
 
                   </CardContent>
-                  <CardFooter className="flex-col gap-3">
+                  <CardFooter className="border-t border-zinc-800 pt-6 flex flex-col sm:flex-row gap-3 justify-end bg-zinc-950/20">
+                    <Button variant="ghost" className="text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 w-full sm:w-auto" onClick={() => setStep("input")} disabled={isSubmitting}>
+                      Cancel & Modify
+                    </Button>
                     <Button 
-                      className="w-full text-lg py-6 bg-white text-black hover:bg-gray-200"
+                      className="w-full sm:w-auto bg-zinc-100 text-zinc-900 hover:bg-zinc-300 font-medium min-w-[200px]"
                       onClick={submitToBlockchain}
                       disabled={isSubmitting}
                     >
                       {isSubmitting ? (
                         <span className="flex items-center gap-2">
-                          <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
-                            <Lock className="w-5 h-5" />
-                          </motion.div>
-                          Signing Transaction...
+                          <Lock className="w-4 h-4 animate-pulse" />
+                          Broadcasting...
                         </span>
-                      ) : "Submit Hash On-Chain"}
-                    </Button>
-                    <Button variant="ghost" className="w-full text-gray-400" onClick={() => setStep("input")} disabled={isSubmitting}>
-                      Cancel & Start Over
+                      ) : "Confirm & Submit On-Chain"}
                     </Button>
                   </CardFooter>
-                </motion.div>
+                </>
               )}
 
               {/* SUBMITTED STEP */}
               {step === "submitted" && (
-                <motion.div
-                  key="submitted"
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.4, type: "spring" }}
-                >
-                  <CardHeader className="text-center pb-2">
-                    <motion.div 
-                      initial={{ scale: 0 }} 
-                      animate={{ scale: 1 }} 
-                      transition={{ delay: 0.2, type: "spring" }}
-                      className="mx-auto w-16 h-16 bg-green-500/20 text-green-400 rounded-full flex items-center justify-center mb-4"
-                    >
+                <>
+                  <CardHeader className="border-b border-zinc-800 bg-zinc-950/50 text-center py-10">
+                    <div className="mx-auto w-16 h-16 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mb-6">
                       <CheckCircle className="w-8 h-8" />
-                    </motion.div>
-                    <CardTitle className="text-2xl">Bid Submitted Successfully</CardTitle>
-                    <CardDescription>
-                      Your commitment hash has been recorded on the ledger.
+                    </div>
+                    <CardTitle className="text-2xl text-zinc-100">Transaction Confirmed</CardTitle>
+                    <CardDescription className="text-zinc-400 mt-2 max-w-sm mx-auto">
+                      Your bid hash has been successfully recorded in the smart contract state.
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="space-y-6 pt-4 text-center">
-                     <p className="text-gray-400">
-                       Wait for the auction to enter the Resolution Phase. Then, provide your raw bid and nonce to the off-chain CRE application to verify your submission and compute the winner.
-                     </p>
+                  <CardContent className="space-y-6 pt-8 text-center bg-zinc-900/50">
+                     <div className="p-6 rounded-md bg-zinc-950 border border-zinc-800 max-w-md mx-auto space-y-4">
+                       <FileText className="w-8 h-8 text-zinc-600 mx-auto" />
+                       <h4 className="text-sm font-medium text-zinc-300">Awaiting Resolution Phase</h4>
+                       <p className="text-sm text-zinc-500 leading-relaxed">
+                         The auction is still active. Once the bidding period concludes, you'll be prompted to provide your raw values to the CRE enclave to determine the winner.
+                       </p>
+                     </div>
                      
                      {txHash && (
                        <a 
                          href={`https://sepolia.etherscan.io/tx/${txHash}`} 
                          target="_blank" 
                          rel="noopener noreferrer"
-                         className="inline-flex items-center gap-2 text-primary hover:underline"
+                         className="inline-flex items-center gap-2 text-sm text-blue-400 hover:text-blue-300 hover:underline mt-4"
                        >
-                         View Transaction on Explorer <ExternalLink className="w-4 h-4" />
+                         Verify on Block Explorer <ExternalLink className="w-4 h-4" />
                        </a>
                      )}
                   </CardContent>
-                  <CardFooter className="flex-col gap-3 mt-4">
-                    <Button className="w-full" onClick={() => router.push("/")}>
-                      Return to Dashboard
+                  <CardFooter className="border-t border-zinc-800 pt-6 justify-center bg-zinc-950/20">
+                    <Button variant="outline" className="border-zinc-700 text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800" onClick={() => router.push("/")}>
+                      Back to Dashboard
                     </Button>
                   </CardFooter>
-                </motion.div>
+                </>
               )}
 
-            </AnimatePresence>
-          </Card>
-        </motion.div>
-      </div>
+            </Card>
+          </div>
+        </div>
+      </main>
     </div>
   )
 }

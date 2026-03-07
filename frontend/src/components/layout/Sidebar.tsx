@@ -2,6 +2,8 @@ import React from 'react';
 import { Shield, Activity, FileText, BarChart3, CheckCircle2, Settings, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 interface SidebarProps {
   walletAddress: string | null;
@@ -11,6 +13,16 @@ interface SidebarProps {
 }
 
 export function Sidebar({ walletAddress, connectWallet, disconnectWallet, formatAddress }: SidebarProps) {
+  const pathname = usePathname();
+
+  const navItems = [
+    { label: "Active Markets", href: "/", icon: Activity },
+    { label: "My Bids", href: "/my-bids", icon: FileText },
+    { label: "Analytics", href: "/analytics", icon: BarChart3 },
+    { label: "Settlements", href: "/settlements", icon: CheckCircle2 },
+    { label: "Config", href: "/config", icon: Settings },
+  ];
+
   return (
     <aside className="w-full md:w-64 bg-zinc-900 border-r border-zinc-800 flex flex-col h-auto md:h-screen sticky top-0 hidden md:flex">
       <div className="p-6 flex items-center gap-3 border-b border-zinc-800">
@@ -21,21 +33,26 @@ export function Sidebar({ walletAddress, connectWallet, disconnectWallet, format
       </div>
       
       <div className="px-4 py-6 flex-1 space-y-1">
-        <Button variant="secondary" className="w-full justify-start font-medium bg-zinc-800 text-zinc-100 hover:bg-zinc-800">
-          <Activity className="w-4 h-4 mr-3 text-zinc-400" /> Active Markets
-        </Button>
-        <Button variant="ghost" className="w-full justify-start text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/50">
-          <FileText className="w-4 h-4 mr-3" /> My Bids
-        </Button>
-        <Button variant="ghost" className="w-full justify-start text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/50">
-          <BarChart3 className="w-4 h-4 mr-3" /> Analytics
-        </Button>
-        <Button variant="ghost" className="w-full justify-start text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/50">
-          <CheckCircle2 className="w-4 h-4 mr-3" /> Settlements
-        </Button>
-        <Button variant="ghost" className="w-full justify-start text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/50">
-          <Settings className="w-4 h-4 mr-3" /> Config
-        </Button>
+        {navItems.map((item) => {
+          const isActive = pathname === item.href;
+          const Icon = item.icon;
+          return (
+            <Button
+              key={item.href}
+              variant={isActive ? "secondary" : "ghost"}
+              className={`w-full justify-start font-medium p-0 ${
+                isActive 
+                  ? "bg-zinc-800 text-zinc-100 hover:bg-zinc-800"
+                  : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/50"
+              }`}
+            >
+              <Link href={item.href} className="flex items-center w-full h-full px-4 py-2">
+                <Icon className={`w-4 h-4 mr-3 ${isActive ? 'text-zinc-400' : ''}`} /> 
+                {item.label}
+              </Link>
+            </Button>
+          )
+        })}
       </div>
 
       <div className="p-4 border-t border-zinc-800">
